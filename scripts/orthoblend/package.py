@@ -37,7 +37,15 @@ with tempfile.TemporaryDirectory() as temporary:
             stream.write(struct.pack('<12fH',0,0,0,*[coordinate for vertex in face for coordinate in vertices[vertex]],0))
     env = dict(os.environ)
     env.pop('DISPLAY', None)
-    result = subprocess.run([str(app),'--info',str(mesh)], cwd=temporary, env=env, capture_output=True, text=True, timeout=60, check=True)
+    result = subprocess.run([str(app),'--info',str(mesh)], cwd=temporary, env=env, capture_output=True, text=True, timeout=60, check=False)
+    # Keep native diagnostics even when the smoke test fails.
+    (out / 'smoke-info.txt').write_text(result.stdout)
+    (out / 'smoke-stderr.txt').write_text(result.stderr)
+    shutil.copy2(mesh, out / 'smoke-cube.stl')
+    print(result.stdout, flush=True)
+    print(result.stderr, flush=True)
+    if result.returncode:
+        raise SystemExit(f'Native cube smoke test failed with exit code {result.returncode}')
     if 'number_of_facets = 12' not in result.stdout or 'volume = 1000.' not in result.stdout:
         raise SystemExit('Built engine did not return the expected cube geometry: '+result.stdout+result.stderr)
     (out / 'smoke-info.txt').write_text(result.stdout)

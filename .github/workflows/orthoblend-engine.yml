@@ -48,6 +48,7 @@ jobs:
       - name: Package and verify built executable
         run: python scripts/orthoblend/package.py
       - name: Keep build evidence
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: OrthoBlend-Engine-linux-x64
