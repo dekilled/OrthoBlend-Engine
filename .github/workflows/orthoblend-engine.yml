@@ -1,0 +1,61 @@
+name: OrthoBlend Engine Linux
+on:
+  workflow_dispatch:
+  push:
+    branches: [orthoblend-engine]
+    paths:
+      - .github/workflows/orthoblend-engine.yml
+      - scripts/orthoblend/**
+      - src/**
+      - deps/**
+      - deps_src/**
+      - resources/**
+      - CMakeLists.txt
+      - version.inc
+permissions:
+  contents: read
+concurrency:
+  group: orthoblend-engine-linux
+  cancel-in-progress: false
+jobs:
+  linux:
+    if: github.repository == 'dekilled/OrthoBlend-Engine'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: write
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '2'
+      APPIMAGE_EXTRACT_AND_RUN: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: System dependencies from upstream
+        uses: ./.github/actions/apt-install-deps
+      - name: CMake and Ninja
+        run: python -m pip install cmake==4.3.0 ninja==1.13.0
+      - name: Native dependency cache
+        uses: actions/cache@v4
+        with:
+          path: deps/build
+          key: orthoblend-linux-x64-deps-${{ hashFiles('deps/**', 'deps_src/**', 'build_linux.sh') }}
+      - name: Build fork and AppImage
+        run: ./build_linux.sh -dsir -j 2
+      - name: Package and verify built executable
+        run: python scripts/orthoblend/package.py
+      - name: Keep build evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: OrthoBlend-Engine-linux-x64
+          path: orthoblend-output/*
+          if-no-files-found: error
+      - name: Publish engine preview for integration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="engine-${GITHUB_SHA}"
+          gh release create "$tag" orthoblend-output/* --target "$GITHUB_SHA" --prerelease --title "OrthoBlend Engine ${GITHUB_SHA:0:7}" --notes "Linux x64 built from this fork, based on OrcaSlicer 2.4.2. Includes checksums, source revision, AGPL license and native cube geometry smoke-test output. Physical printing validation remains required."
