@@ -12,7 +12,9 @@ import tempfile
 root = Path(__file__).resolve().parents[2]
 commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
 subprocess.run(['git', 'merge-base', '--is-ancestor', '8500fcdccaa10b5099ac20d252af3a7c560046f1', commit], cwd=root, check=True)
-images = list((root / 'build').glob('*.AppImage'))
+# build_appimage.sh also leaves appimagetool.AppImage in build/.
+# Select the product name emitted by build_linux_image.sh, never the tool.
+images = list((root / 'build').glob('OrcaSlicer_Linux_V*.AppImage'))
 if len(images) != 1:
     raise SystemExit(f'Expected one built AppImage, found {len(images)}')
 out = root / 'orthoblend-output'
