@@ -1,0 +1,47 @@
+name: Recover verified engine publication
+on:
+  workflow_dispatch:
+  push:
+    branches: [orthoblend-engine]
+    paths: [.github/workflows/orthoblend-publish-recovery.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'dekilled/OrthoBlend-Engine'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46327199417
+          name: OrthoBlend-Engine-linux-x64
+          path: package
+      - name: Verify preserved package
+        run: |
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          root = Path('package')
+          metadata = json.loads((root / 'OrthoBlend-Engine-linux-x64.json').read_text())
+          assert metadata['commit'] == '106213e6227d1d0413b86eab7029a11e6fa3e48f'
+          for name, digest in [('OrthoBlend-Engine-linux-x64.AppImage', 'sha256'), ('LICENSE.txt', 'licenseSha256')]:
+              with (root / name).open('rb') as stream:
+                  assert hashlib.file_digest(stream, 'sha256').hexdigest() == metadata[digest]
+          info = (root / 'smoke-info.txt').read_text()
+          assert 'number_of_facets = 12' in info and 'volume = 1000.' in info
+          PY
+      - name: Publish verified assets without empty diagnostics
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          commit=106213e6227d1d0413b86eab7029a11e6fa3e48f
+          tag="engine-$commit"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$commit" --draft --prerelease --title "OrthoBlend Engine ${commit:0:7}" --notes "Linux x64 built from this fork. Includes checksums, source revision, AGPL license and native cube geometry smoke-test output. Physical printing validation remains required."
+          fi
+          gh release upload "$tag" package/OrthoBlend-Engine-linux-x64.AppImage package/OrthoBlend-Engine-linux-x64.json package/LICENSE.txt package/smoke-info.txt --clobber
+          gh release edit "$tag" --draft=false --prerelease
