@@ -2,6 +2,7 @@
 """Describe and smoke-test the AppImage built from this checkout; no installed Orca."""
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -34,7 +35,14 @@ with tempfile.TemporaryDirectory() as temporary:
     with mesh.open('wb') as stream:
         stream.write(b'OrthoBlend engine smoke'.ljust(80,b'\0') + struct.pack('<I',len(faces)))
         for face in faces:
-            stream.write(struct.pack('<12fH',0,0,0,*[coordinate for vertex in face for coordinate in vertices[vertex]],0))
+            a, b, c = (vertices[index] for index in face)
+            u = [b[i] - a[i] for i in range(3)]
+            v = [c[i] - a[i] for i in range(3)]
+            normal = [u[1]*v[2] - u[2]*v[1], u[2]*v[0] - u[0]*v[2], u[0]*v[1] - u[1]*v[0]]
+            length = math.sqrt(sum(value*value for value in normal))
+            # Real outward normals also avoid ADMesh's binary/ASCII heuristic
+            # misclassifying this all-positive, integer-coordinate fixture.
+            stream.write(struct.pack('<12fH',*[value/length for value in normal],*a,*b,*c,0))
     env = dict(os.environ)
     env.pop('DISPLAY', None)
     result = subprocess.run([str(app),'--info',str(mesh)], cwd=temporary, env=env, capture_output=True, text=True, timeout=60, check=False)
